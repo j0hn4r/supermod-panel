@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super-Mod Panel</title>
+<meta name="theme-color" content="#141416">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>window.BEND_STANDALONE = true;
+if ('serviceWorker' in navigator && location.protocol !== 'file:')
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js'));</script>
+<style>
+  :root {
+    --bg: #141416; --panel: #1d1d21; --ink: #e9e7e2; --muted: #8d8a85; --line: #2c2c31;
+    --pcb: #b51f2b; --pcb-dark: #8e1520; --silk: #fff6ee; --metal: #c9ccd1; --metal-dark: #7d828a;
+    --accent: #ff5fa8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 15px; letter-spacing: .14em; margin: 0; font-weight: 700; }
+  h1 span { color: var(--accent); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { background: var(--panel); color: var(--muted); border: 0; padding: 6px 12px; font: inherit; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #111; }
+  select, .btn { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  .btn:hover, select:hover { border-color: #4a4a52; }
+  #hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 16px; padding: 16px; height: calc(100% - 54px); }
+  @media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); height: auto; } }
+  @media (max-width: 600px) {
+    main { padding: 10px; } header { padding: 10px; gap: 10px; }
+    .board { padding: 16px 10px 12px; } .chan { padding: 8px; gap: 8px 8px; }
+    .sw button { min-width: 0; padding: 6px 5px; } .pot output { width: 50px; }
+    .chan h3 { flex-wrap: wrap; gap: 2px 8px; }
+  }
+  .chan > * { min-width: 0; }
+  main > * { min-width: 0; }
+  .view { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .stage { flex: 1; min-height: 300px; background: #0b0b0c; border: 1px solid var(--line); border-radius: 10px; display: grid; place-items: center; overflow: hidden; position: relative; }
+  .stage canvas { max-width: 100%; max-height: 100%; image-rendering: auto; }
+  .stage .badge { position: absolute; top: 10px; left: 10px; background: #000a; padding: 3px 8px; border-radius: 6px; font-size: 12px; color: var(--muted); }
+  .stage .drop { position: absolute; inset: 0; display: none; place-items: center; background: #ff5fa833; border: 2px dashed var(--accent); border-radius: 10px; font-size: 18px; }
+  .stage.dragging .drop { display: grid; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .toolbar code { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); overflow-x: auto; white-space: nowrap; max-width: 100%; }
+  .photos { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .photos img, .photos .tile { height: 54px; width: 72px; object-fit: cover; border-radius: 6px; border: 2px solid transparent; cursor: pointer; flex: none; background: var(--panel); }
+  .photos .tile { display: grid; place-items: center; color: var(--muted); font-size: 11px; text-align: center; }
+  .photos [aria-current="true"] { border-color: var(--accent); }
+
+  /* ---------- the PCB ---------- */
+  .side { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+  .board { position: relative; background: linear-gradient(160deg, var(--pcb), var(--pcb-dark)); border-radius: 14px; padding: 18px 18px 14px; color: var(--silk); box-shadow: inset 0 0 0 2px #0002, 0 8px 30px #0007; }
+  .board::before, .board::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 3px #d9b45a; top: 10px; }
+  .board::before { left: 10px; } .board::after { right: 10px; }
+  .board .title { text-align: center; font-weight: 800; letter-spacing: .2em; font-size: 12px; margin-bottom: 10px; }
+  .board .stripes { height: 8px; margin: 0 22px 12px; background: repeating-linear-gradient(-45deg, var(--silk) 0 6px, transparent 6px 12px); opacity: .9; border-radius: 2px; }
+  .chan { border: 1.5px solid #fff6ee88; border-radius: 10px; padding: 10px 12px 12px; margin-bottom: 12px; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; }
+  .chan h3 { grid-column: 1 / -1; margin: 0; font-size: 11px; letter-spacing: .18em; display: flex; justify-content: space-between; }
+  .chan h3 .live { font-weight: 400; opacity: .8; letter-spacing: .05em; }
+  .lbl { font-size: 10px; letter-spacing: .14em; opacity: .85; white-space: nowrap; }
+  .sw { display: inline-flex; background: #2a2a2e; border-radius: 5px; padding: 3px; gap: 2px; box-shadow: inset 0 1px 3px #000a; flex-wrap: wrap; }
+  .sw button { border: 0; background: transparent; color: #cfcfd3; font: 600 11px/1 ui-monospace, Consolas, monospace; padding: 6px 7px; border-radius: 3px; cursor: pointer; min-width: 34px; }
+  .sw button[aria-pressed="true"] { background: linear-gradient(#f1f2f4, var(--metal)); color: #222; box-shadow: 0 1px 2px #000a; }
+  .pot { display: flex; align-items: center; gap: 8px; }
+  .pot input { flex: 1; appearance: none; height: 10px; border-radius: 5px; background: #2a2a2e; box-shadow: inset 0 1px 3px #000c; }
+  .pot input::-webkit-slider-thumb { appearance: none; width: 22px; height: 26px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--metal) 0 3px, var(--metal-dark) 3px 4px); box-shadow: 0 2px 3px #000a; cursor: grab; }
+  .pot input::-moz-range-thumb { width: 22px; height: 26px; border-radius: 3px; background: var(--metal); border: 0; cursor: grab; }
+  .pot output { font: 11px ui-monospace, Consolas, monospace; width: 64px; text-align: right; opacity: .9; }
+  .chan.off { opacity: .6; }
+  .brand { text-align: center; font-weight: 800; letter-spacing: .25em; font-size: 11px; opacity: .9; }
+  .notes { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--muted); font-size: 12px; }
+  .notes b { color: var(--ink); font-weight: 600; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SUPER-MOD <span>PANEL</span></h1>
+  <div class="seg" id="boardSel"></div>
+  <select id="profile" title="Camera ISP profile">
+    <option value="board">profile: board default</option>
+    <option value="fz10">profile: fz10</option>
+    <option value="s5is">profile: s5is</option>
+    <option value="generic">profile: generic</option>
+  </select>
+  <select id="res" title="Long side in pixels">
+    <option>480</option><option selected>640</option><option>1024</option><option>1600</option>
+  </select>
+  <label class="chk"><input type="checkbox" id="noise" checked> sensor noise</label>
+  <div class="spacer"></div>
+  <span id="timing" style="color:var(--muted);font-size:12px"></span>
+</header>
+<main>
+  <section class="view">
+    <div class="photos" id="photos"></div>
+    <div class="stage" id="stage">
+      <canvas id="view"></canvas>
+      <div class="badge" id="badge">bent</div>
+      <div class="drop">Drop a photo</div>
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="hold" title="Hold (or hold Space) to see the clean shot">Hold for clean</button>
+      <button class="btn" id="shake">Randomise</button>
+      <button class="btn" id="reroll">New noise</button>
+      <button class="btn" id="allOff">All OFF</button>
+      <button class="btn" id="save">Save PNG</button>
+      <button class="btn" id="copy">Copy spec</button>
+      <code id="spec"></code>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="board" id="board"></div>
+    <div class="notes">
+      <b>Signal path per channel:</b> ADC line → INPUT → POT → Schmitt pulse-width filter → ± POLARITY → OUTPUT replaces a processor data line (OFF = stock).
+      Pot sets the filter time constant, 0.25–60 pixel periods (log).
+      <br><br><kbd>Space</kbd> hold for clean · <kbd>R</kbd> randomise · drop any photo on the image.
+      <br><br>Copy spec gives the matching string for <code>Camera.shoot()</code> in Python.
+    </div>
+  </aside>
+</main>
+
+<script type="module">
+// ---- inlined from supermod.js ----
+// JavaScript port of bend/pipeline.py (sensor + ISP) and bend/supermod.py.
+// Kept deliberately close to the Python so the two can be checked against each other.
+// Differences: no JPEG encode at the end (the 4:2:2 YUYV framebuffer step is kept).
+
+const RAW_MAX = 4095;
+const OVERSAMPLE = 8, PHASE_IDX = 6;          // latch at 0.75 of the pixel period
+const VT_HI = 0.60, VT_LO = 0.35;
+const TAU_MIN = 0.25, TAU_MAX = 60;
+const HBLANK = 48, FULL_WELL = 6000, READ_NOISE = 0.004;
+
+const PROFILES = {
+  generic: { wb: [1.9, 1.0, 1.5], black: 64,
+    ccm: [[1.60, -0.45, -0.15], [-0.25, 1.50, -0.25], [-0.05, -0.55, 1.60]] },
+  fz10: { wb: [2.05, 1.0, 1.55], black: 64,
+    ccm: [[1.55, -0.40, -0.15], [-0.22, 1.45, -0.23], [-0.03, -0.50, 1.53]] },
+  s5is: { wb: [2.30, 1.0, 1.40], black: 128,
+    ccm: [[1.85, -0.65, -0.20], [-0.30, 1.68, -0.38], [0.02, -0.75, 1.73]] },
+};
+
+const lineBit = (name) => parseInt(name.slice(1), 10) - 1;  // D01 = bit 0 .. D12 = bit 11
+const potToTau = (p) => TAU_MIN * Math.pow(TAU_MAX / TAU_MIN, Math.min(1, Math.max(0, p)));
+
+// ---------------------------------------------------------------- colour LUTs
+const LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const x = i / 255;
+  LIN[i] = x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+}
+const GAMMA_N = 16384, GAMMA = new Float32Array(GAMMA_N + 1);
+for (let i = 0; i <= GAMMA_N; i++) {
+  const x = i / GAMMA_N;
+  GAMMA[i] = 255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
+}
+const gamma = (v) => GAMMA[Math.round((v < 0 ? 0 : v > 1 ? 1 : v) * GAMMA_N)];
+
+function inv3(m) {
+  const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2];
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
+          [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
+          [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
+}
+
+function mulberry32(a) {
+  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ---------------------------------------------------------------- sensor + ADC
+// rgba: Uint8ClampedArray (w*h*4, landscape). Returns Uint16Array RGGB raw, black-level offset.
+function buildRaw(rgba, w, h, prof, seed = 3, noise = true) {
+  const inv = inv3(prof.ccm), wb = prof.wb, black = prof.black, span = RAW_MAX - black;
+  const raw = new Uint16Array(w * h), rnd = mulberry32(seed);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, p = i * 4;
+    const r = LIN[rgba[p]], g = LIN[rgba[p + 1]], b = LIN[rgba[p + 2]];
+    const c = (y & 1) ? ((x & 1) ? 2 : 1) : ((x & 1) ? 1 : 0);
+    let v = (inv[c][0] * r + inv[c][1] * g + inv[c][2] * b) / wb[c];
+    v = v < 0 ? 0 : v > 1 ? 1 : v;
+    if (noise) {
+      const u1 = rnd() || 1e-12, u2 = rnd();
+      v += Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2) * Math.sqrt(v / FULL_WELL + READ_NOISE * READ_NOISE);
+    }
+    const q = Math.round(black + v * span);
+    raw[i] = q < 0 ? 0 : q > RAW_MAX ? RAW_MAX : q;
+  }
+  return raw;
+}
+
+// ---------------------------------------------------------------- Super-Mod
+// channels: [{input:'D10', pot:0.5, pol:'+'|'-', out:'OFF'|'D09'..'D12'}]
+function applyChannels(raw, w, h, channels, black) {
+  const W = w + HBLANK, out = raw.slice();
+  const driven = new Map();
+  for (const ch of channels) {
+    if (!ch.out || ch.out === 'OFF') continue;
+    const ib = lineBit(ch.input), inv = ch.pol === '-' ? 1 : 0;
+    const a = 1 - Math.exp(-1 / (potToTau(ch.pot) * OVERSAMPLE)), b1 = 1 - a;
+    const ob = lineBit(ch.out);
+    let sig = driven.get(ob);
+    if (!sig) { sig = new Uint8Array(w * h); driven.set(ob, sig); }
+    const blackBit = (black >> ib) & 1;
+    let y = (raw[0] >> ib) & 1, state = y;
+    for (let r = 0; r < h; r++) {
+      const row = r * w;
+      for (let c = 0; c < W; c++) {
+        const x = c < w ? (raw[row + c] >> ib) & 1 : blackBit;
+        for (let k = 0; k < OVERSAMPLE; k++) {
+          y = a * x + b1 * y;
+          if (y > VT_HI) state = 1; else if (y < VT_LO) state = 0;
+          if (k === PHASE_IDX && c < w) sig[row + c] |= state ^ inv;   // wired-OR
+        }
+      }
+    }
+  }
+  for (const [ob, sig] of driven) {
+    const m = 1 << ob, nm = ~m & 0xFFFF;
+    for (let i = 0; i < out.length; i++) out[i] = (out[i] & nm) | (sig[i] << ob);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- ISP
+const KRB = [0.25, 0.5, 0.25, 0.5, 1, 0.5, 0.25, 0.5, 0.25];
+const KG = [0, 0.25, 0, 0.25, 1, 0.25, 0, 0.25, 0];
+const mir = (i, n) => (i < 0 ? -i : i >= n ? 2 * n - 2 - i : i);
+
+// raw -> RGBA (landscape) via black level, bilinear demosaic, WB+clip, CCM, gamma, YUYV 4:2:2.
+function isp(raw, w, h, prof) {
+  const black = prof.black, span = RAW_MAX - black, wb = prof.wb, M = prof.ccm;
+  const L = new Float32Array(w * h);
+  for (let i = 0; i < L.length; i++) { const v = (raw[i] - black) / span; L[i] = v > 0 ? v : 0; }
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const R = new Float32Array(2), G = new Float32Array(2), B = new Float32Array(2);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, t = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = mir(y + dy, h), ro = yy * w, sy = (yy & 1) << 1;
+        for (let dx = -1; dx <= 1; dx++, t++) {
+          const xx = mir(x + dx, w), v = L[ro + xx], s = sy | (xx & 1);
+          if (s === 0) r += KRB[t] * v; else if (s === 3) b += KRB[t] * v; else g += KG[t] * v;
+        }
+      }
+      r *= wb[0]; g *= wb[1]; b *= wb[2];
+      r = r < 0 ? 0 : r > 1 ? 1 : r; g = g < 0 ? 0 : g > 1 ? 1 : g; b = b < 0 ? 0 : b > 1 ? 1 : b;
+      const j = x & 1;
+      R[j] = gamma(M[0][0] * r + M[0][1] * g + M[0][2] * b);
+      G[j] = gamma(M[1][0] * r + M[1][1] * g + M[1][2] * b);
+      B[j] = gamma(M[2][0] * r + M[2][1] * g + M[2][2] * b);
+      if (j === 1) {  // YUYV pair: full-res luma, shared chroma
+        let cb = 0, cr = 0;
+        const Y = [0, 0];
+        for (let k = 0; k < 2; k++) {
+          Y[k] = Math.min(255, Math.max(0, Math.round(0.299 * R[k] + 0.587 * G[k] + 0.114 * B[k])));
+          cb += 128 - 0.168736 * R[k] - 0.331264 * G[k] + 0.5 * B[k];
+          cr += 128 + 0.5 * R[k] - 0.418688 * G[k] - 0.081312 * B[k];
+        }
+        const U = Math.min(255, Math.max(0, Math.round(cb / 2))) - 128;
+        const V = Math.min(255, Math.max(0, Math.round(cr / 2))) - 128;
+        for (let k = 0; k < 2; k++) {
+          const p = (y * w + x - 1 + k) * 4;
+          rgba[p] = Y[k] + 1.402 * V;
+          rgba[p + 1] = Y[k] - 0.344136 * U - 0.714136 * V;
+          rgba[p + 2] = Y[k] + 1.772 * U;
+          rgba[p + 3] = 255;
+        }
+      }
+    }
+  }
+  return rgba;
+}
+
+// Spec string understood by the Python side: Camera.shoot(img, [spec])
+function toPythonSpec(channels) {
+  const parts = channels.map((c, i) =>
+    `ch${i + 1}=${c.out === 'OFF' ? 'OFF' : `${c.input}${c.pol}${(+c.pot).toFixed(2)}>${c.out}`}`);
+  return `supermod:${parts.join(',')}`;
+}
+
+// ---- panel ----
+// Front panels, as documented on noystoise.com (switch positions the hardware allows)
+const BOARDS = {
+  '2X': { name: '2X SUPER-MOD', camera: 'Panasonic FZ-10', profile: 'fz10', channels: [
+    { name: 'CHANNEL 1', inputs: [['D08', 'D08'], ['OPP', 'D09/10*']], opp: { of: 1, pair: ['D09', 'D10'] },
+      hint: '* opposite of ch 2' },
+    { name: 'CHANNEL 2', inputs: [['D09', 'D09'], ['D10', 'D10']] },
+  ]},
+  '3X': { name: '3X SUPER-MOD', camera: 'Canon S5IS', profile: 's5is', channels: [
+    { name: 'CHANNEL A', inputs: [['D12', 'D12'], ['D11', 'D11']] },
+    { name: 'CHANNEL B', inputs: [['D10', 'D10'], ['D09', 'D09']] },
+    { name: 'CHANNEL C', inputs: [['D08', 'D08'], ['OPP', 'D11/12*']], opp: { of: 0, pair: ['D11', 'D12'] },
+      hint: '* opposite of A' },
+  ]},
+};
+const OUTPUTS = ['OFF', 'D09', 'D10', 'D11', 'D12'];
+
+const S = {
+  board: '2X', profile: 'board', res: 640, noise: true, seed: 3, holding: false,
+  panels: {
+    '2X': [{ input: 'D08', pot: 0.4, pol: '+', out: 'OFF' }, { input: 'D10', pot: 0.5, pol: '+', out: 'D12' }],
+    '3X': [{ input: 'D12', pot: 0.6, pol: '+', out: 'D11' }, { input: 'D09', pot: 0.4, pol: '-', out: 'D12' },
+           { input: 'D08', pot: 0.3, pol: '+', out: 'OFF' }],
+  },
+  photo: null,
+};
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ panel UI
+function resolvedChannels() {
+  const def = BOARDS[S.board], st = S.panels[S.board];
+  return st.map((c, i) => {
+    let input = c.input;
+    const o = def.channels[i].opp;
+    if (input === 'OPP') { const other = st[o.of].input; input = other === o.pair[0] ? o.pair[1] : o.pair[0]; }
+    return { input, pot: c.pot, pol: c.pol, out: c.out };
+  });
+}
+
+function sw(options, value, onPick) {
+  const el = document.createElement('div'); el.className = 'sw';
+  for (const [val, label] of options) {
+    const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', val === value);
+    b.onclick = () => onPick(val); el.appendChild(b);
+  }
+  return el;
+}
+
+function buildBoard() {
+  const def = BOARDS[S.board], st = S.panels[S.board], res = resolvedChannels();
+  const board = $('board'); board.innerHTML = '';
+  board.insertAdjacentHTML('beforeend', `<div class="title">${def.name} · ${def.camera.toUpperCase()}</div><div class="stripes"></div>`);
+  def.channels.forEach((cd, i) => {
+    const c = st[i], r = res[i];
+    const box = document.createElement('div'); box.className = 'chan' + (c.out === 'OFF' ? ' off' : '');
+    box.insertAdjacentHTML('beforeend', `<h3>GLITCH ${cd.name}<span class="live">${r.input} → ${c.out}${cd.hint ? ' · ' + cd.hint : ''}</span></h3>`);
+    const add = (lbl, el) => { box.insertAdjacentHTML('beforeend', `<div class="lbl">${lbl}</div>`); box.appendChild(el); };
+    add('INPUT', sw(cd.inputs, c.input, (v) => { c.input = v; changed(); }));
+    add('POLARITY', sw([['+', '+'], ['-', '−']], c.pol, (v) => { c.pol = v; changed(); }));
+    const pot = document.createElement('div'); pot.className = 'pot';
+    pot.innerHTML = `<input type="range" min="0" max="1" step="0.005" value="${c.pot}" aria-label="${cd.name} pot"><output></output>`;
+    const inp = pot.querySelector('input'), out = pot.querySelector('output');
+    const show = () => { out.textContent = `τ ${potToTau(c.pot).toFixed(potToTau(c.pot) < 10 ? 2 : 1)}px`; };
+    show();
+    inp.oninput = () => { c.pot = +inp.value; show(); updateSpec(); schedule(); };
+    add('SLIDE POT', pot);
+    add('OUTPUT', sw(OUTPUTS.map((o) => [o, o === 'OFF' ? 'off' : o]), c.out, (v) => { c.out = v; changed(); }));
+    board.appendChild(box);
+  });
+  board.insertAdjacentHTML('beforeend', `<div class="brand">NOYSTOISE-STYLE · SIMULATED</div>`);
+  $('boardSel').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.b === S.board));
+  updateSpec();
+}
+function updateSpec() { $('spec').textContent = `Camera(profile="${profileName()}")  ·  "${toPythonSpec(resolvedChannels())}"`; }
+function changed() { buildBoard(); schedule(); }
+
+for (const k of Object.keys(BOARDS)) {
+  const b = document.createElement('button'); b.textContent = `${k} · ${BOARDS[k].camera}`; b.dataset.b = k;
+  b.onclick = () => { S.board = k; buildBoard(); schedule(); };
+  $('boardSel').appendChild(b);
+}
+const profileName = () => (S.profile === 'board' ? BOARDS[S.board].profile : S.profile);
+
+// ------------------------------------------------------------------ images
+const cache = { key: null, src: null, rawKey: null, raw: null, clean: null };
+
+function prepare(img) {
+  const portrait = img.height > img.width;
+  const long = portrait ? img.height : img.width, short = portrait ? img.width : img.height;
+  const W0 = S.res, H0 = Math.round(short * S.res / long);
+  const W = W0 - (W0 % 16), H = H0 - (H0 % 16);
+  const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  if (portrait) { g.translate(0, H0); g.rotate(-Math.PI / 2); g.drawImage(img, 0, 0, H0, W0); }
+  else g.drawImage(img, 0, 0, W0, H0);
+  return { rgba: g.getImageData(0, 0, W, H).data, w: W, h: H, portrait };
+}
+
+let pending = false;
+function schedule() { if (!pending) { pending = true; requestAnimationFrame(render); } }
+
+function render() {
+  pending = false;
+  if (!S.photo) return;
+  const t0 = performance.now();
+  const key = `${S.photo.id}|${S.res}`;
+  if (cache.key !== key) { cache.key = key; cache.src = prepare(S.photo.img); cache.rawKey = null; }
+  const { rgba, w, h, portrait } = cache.src;
+  const prof = PROFILES[profileName()];
+  const rawKey = `${key}|${profileName()}|${S.seed}|${S.noise}`;
+  if (cache.rawKey !== rawKey) {
+    cache.rawKey = rawKey; cache.raw = buildRaw(rgba, w, h, prof, S.seed, S.noise); cache.clean = null;
+  }
+  let out;
+  if (S.holding) {
+    if (!cache.clean) cache.clean = isp(cache.raw, w, h, prof);
+    out = cache.clean;
+  } else {
+    out = isp(applyChannels(cache.raw, w, h, resolvedChannels(), prof.black), w, h, prof);
+  }
+  const off = new OffscreenCanvas(w, h);
+  off.getContext('2d').putImageData(new ImageData(out, w, h), 0, 0);
+  const v = $('view'), g = v.getContext('2d');
+  v.width = portrait ? h : w; v.height = portrait ? w : h;
+  if (portrait) { g.translate(h, 0); g.rotate(Math.PI / 2); }
+  g.drawImage(off, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  $('badge').textContent = S.holding ? 'clean' : 'bent';
+  $('timing').textContent = `${w}×${h} · ${(performance.now() - t0).toFixed(0)} ms`;
+}
+
+async function loadPhoto(id, src) {
+  const img = typeof src === 'string' ? await new Promise((ok, err) => {
+    const im = new Image(); im.onload = () => ok(im); im.onerror = err; im.src = src; }) : src;
+  S.photo = { id, img };
+  document.querySelectorAll('#photos [data-id]').forEach((t) => t.setAttribute('aria-current', t.dataset.id === id));
+  schedule();
+}
+
+function testChart() {
+  const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 370); sky.addColorStop(0, '#3c6ec8'); sky.addColorStop(1, '#c8dcf0');
+  g.fillStyle = sky; g.fillRect(0, 0, 800, 372);
+  for (let x = 0; x < 800; x += 9) { g.fillStyle = x % 18 ? '#467832' : '#5a9440'; g.fillRect(x, 372, 9, 228); }
+  g.fillStyle = '#fffff5'; g.beginPath(); g.arc(625, 100, 48, 0, 7); g.fill();
+  const cols = ['#735244', '#c29682', '#627a9d', '#576c43', '#8580b1', '#67bdaa', '#d67e2c', '#505ba6', '#c15a63', '#5e3c6c', '#9dbc40', '#e0a32e'];
+  cols.forEach((c2, i) => { g.fillStyle = c2; g.fillRect(40 + (i % 6) * 44, 70 + Math.floor(i / 6) * 44, 40, 40); });
+  for (let i = 0; i < 16; i++) { const v = Math.round(i * 17); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(40 + i * 20, 300, 20, 40); }
+  g.fillStyle = '#962823'; g.fillRect(80, 420, 200, 150); g.fillStyle = '#3c2828';
+  g.beginPath(); g.moveTo(64, 420); g.lineTo(180, 360); g.lineTo(296, 420); g.fill();
+  return c;
+}
+
+function addTile(id, thumbSrc, label) {
+  let el;
+  if (thumbSrc) { el = document.createElement('img'); el.src = thumbSrc; el.alt = label; el.title = label; }
+  else { el = document.createElement('div'); el.className = 'tile'; el.textContent = label; }
+  el.dataset.id = id; $('photos').appendChild(el); return el;
+}
+
+async function initPhotos() {
+  let names = [];
+  if (!window.BEND_STANDALONE) try {   // dev server only: list the project's input/ folder
+    const html = await (await fetch('/input/')).text();
+    names = [...html.matchAll(/href="([^"]+\.(?:jpe?g|png|webp))"/gi)].map((m) => m[1]);
+  } catch { /* opened from file:// — fall back to the chart and drag-drop */ }
+  const chart = testChart();
+  addTile('chart', null, 'test chart').onclick = () => loadPhoto('chart', chart);
+  for (const n of names) {
+    const url = '/input/' + n;
+    addTile(n, url, decodeURIComponent(n)).onclick = () => loadPhoto(n, url);
+  }
+  const pickFile = (capture) => {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    if (capture) f.capture = 'environment';
+    f.onchange = () => f.files[0] && openFile(f.files[0]); f.click();
+  };
+  if (matchMedia('(pointer: coarse)').matches) addTile('camera', null, '📷 camera').onclick = () => pickFile(true);
+  addTile('pick', null, '+ open…').onclick = () => pickFile(false);
+  names.length ? loadPhoto(names[0], '/input/' + names[0]) : loadPhoto('chart', chart);
+}
+async function openFile(file) {
+  const bmp = await createImageBitmap(file);
+  const id = 'file:' + file.name + ':' + file.size;
+  if (!document.querySelector(`[data-id="${CSS.escape(id)}"]`)) {
+    const t = addTile(id, URL.createObjectURL(file), file.name); t.onclick = () => loadPhoto(id, bmp);
+    $('photos').insertBefore(t, document.querySelector('[data-id="camera"], [data-id="pick"]'));
+  }
+  loadPhoto(id, bmp);
+}
+
+// ------------------------------------------------------------------ toolbar
+const hold = (on) => { if (S.holding !== on) { S.holding = on; schedule(); } };
+$('hold').onpointerdown = () => hold(true);
+['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => $('hold').addEventListener(e, () => hold(false)));
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if (e.code === 'Space') { e.preventDefault(); hold(true); }
+  if (e.key === 'r' || e.key === 'R') $('shake').click();
+});
+addEventListener('keyup', (e) => { if (e.code === 'Space') hold(false); });
+
+$('shake').onclick = () => {
+  const def = BOARDS[S.board], rnd = (a) => a[Math.floor(Math.random() * a.length)];
+  S.panels[S.board] = def.channels.map(() => ({ input: null, pot: +(Math.random() * 0.9).toFixed(3),
+    pol: rnd(['+', '-']), out: Math.random() < 0.65 ? rnd(OUTPUTS.slice(1)) : 'OFF' }));
+  S.panels[S.board].forEach((c, i) => { c.input = rnd(def.channels[i].inputs)[0]; });
+  if (S.panels[S.board].every((c) => c.out === 'OFF')) S.panels[S.board][0].out = rnd(OUTPUTS.slice(1));
+  changed();
+};
+$('reroll').onclick = () => { S.seed = (Math.random() * 1e9) | 0; schedule(); };
+$('allOff').onclick = () => { S.panels[S.board].forEach((c) => (c.out = 'OFF')); changed(); };
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.download = `supermod_${S.board}_${toPythonSpec(resolvedChannels()).replace(/[^\w.+-]+/g, '_')}.png`;
+  a.href = $('view').toDataURL('image/png'); a.click();
+};
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(toPythonSpec(resolvedChannels())); $('copy').textContent = 'Copied';
+  } catch { $('copy').textContent = 'Copy failed'; }
+  setTimeout(() => ($('copy').textContent = 'Copy spec'), 1200);
+};
+$('profile').onchange = (e) => { S.profile = e.target.value; updateSpec(); schedule(); };
+$('res').onchange = (e) => { S.res = +e.target.value; schedule(); };
+$('noise').onchange = (e) => { S.noise = e.target.checked; schedule(); };
+
+const stage = $('stage');
+stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('dragging'); });
+stage.addEventListener('dragleave', () => stage.classList.remove('dragging'));
+stage.addEventListener('drop', (e) => {
+  e.preventDefault(); stage.classList.remove('dragging');
+  const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) openFile(f);
+});
+
+// for automated checks: render a spec on the current photo with given options
+window.__supermod = { S, render, resolvedChannels, cache };
+
+buildBoard();
+initPhotos();
+</script>
+</body>
+</html>
