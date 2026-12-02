@@ -11,117 +11,191 @@
 <script>window.BEND_STANDALONE = true;
 if ('serviceWorker' in navigator && location.protocol !== 'file:')
   addEventListener('load', () => navigator.serviceWorker.register('sw.js'));</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #141416; --panel: #1d1d21; --ink: #e9e7e2; --muted: #8d8a85; --line: #2c2c31;
-    --pcb: #b51f2b; --pcb-dark: #8e1520; --silk: #fff6ee; --metal: #c9ccd1; --metal-dark: #7d828a;
-    --accent: #ff5fa8;
+    --mat: #3f5a65; --mat-grid: #46626d; --mat-raised: #4a6773; --mat-edge: #5d7b87;
+    --card: #767774;
+    --mask: #a51c26; --mask-deep: #861620; --trace: #bd2d37;
+    --silk: #f6f6f1; --pad: #c8a24a;
+    --text: #e3ecef; --text-quiet: #c2d2d8;
+    --slot: #1c1d1f; --metal: #d7d9dc; --metal-dark: #8a8f96;
+    --ui: "Barlow", system-ui, sans-serif; --silkfont: "Barlow Condensed", "Arial Narrow", sans-serif;
+    --code: ui-monospace, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--ink); font: 14px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  h1 { font-size: 15px; letter-spacing: .14em; margin: 0; font-weight: 700; }
-  h1 span { color: var(--accent); }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .seg button { background: var(--panel); color: var(--muted); border: 0; padding: 6px 12px; font: inherit; cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: var(--ink); color: #111; }
-  select, .btn { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
-  .btn:hover, select:hover { border-color: #4a4a52; }
-  #hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
-  .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 16px; padding: 16px; height: calc(100% - 54px); }
-  @media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); height: auto; } }
-  @media (max-width: 600px) {
-    main { padding: 10px; } header { padding: 10px; gap: 10px; }
-    .board { padding: 16px 10px 12px; } .chan { padding: 8px; gap: 8px 8px; }
-    .sw button { min-width: 0; padding: 6px 5px; } .pot output { width: 50px; }
-    .chan h3 { flex-wrap: wrap; gap: 2px 8px; }
+  body {
+    display: flex; flex-direction: column; color: var(--text); font: 400 15px/1.45 var(--ui);
+    background: var(--mat);
+    background-image: linear-gradient(var(--mat-grid) 1px, transparent 1px), linear-gradient(90deg, var(--mat-grid) 1px, transparent 1px);
+    background-size: 38px 38px;
   }
-  .chan > * { min-width: 0; }
-  main > * { min-width: 0; }
-  .view { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .stage { flex: 1; min-height: 300px; background: #0b0b0c; border: 1px solid var(--line); border-radius: 10px; display: grid; place-items: center; overflow: hidden; position: relative; }
-  .stage canvas { max-width: 100%; max-height: 100%; image-rendering: auto; }
-  .stage .badge { position: absolute; top: 10px; left: 10px; background: #000a; padding: 3px 8px; border-radius: 6px; font-size: 12px; color: var(--muted); }
-  .stage .drop { position: absolute; inset: 0; display: none; place-items: center; background: #ff5fa833; border: 2px dashed var(--accent); border-radius: 10px; font-size: 18px; }
-  .stage.dragging .drop { display: grid; }
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .toolbar code { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); overflow-x: auto; white-space: nowrap; max-width: 100%; }
-  .photos { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-  .photos img, .photos .tile { height: 54px; width: 72px; object-fit: cover; border-radius: 6px; border: 2px solid transparent; cursor: pointer; flex: none; background: var(--panel); }
-  .photos .tile { display: grid; place-items: center; color: var(--muted); font-size: 11px; text-align: center; }
-  .photos [aria-current="true"] { border-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--silk); outline-offset: 2px; }
 
-  /* ---------- the PCB ---------- */
-  .side { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
-  .board { position: relative; background: linear-gradient(160deg, var(--pcb), var(--pcb-dark)); border-radius: 14px; padding: 18px 18px 14px; color: var(--silk); box-shadow: inset 0 0 0 2px #0002, 0 8px 30px #0007; }
-  .board::before, .board::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 3px #d9b45a; top: 10px; }
-  .board::before { left: 10px; } .board::after { right: 10px; }
-  .board .title { text-align: center; font-weight: 800; letter-spacing: .2em; font-size: 12px; margin-bottom: 10px; }
-  .board .stripes { height: 8px; margin: 0 22px 12px; background: repeating-linear-gradient(-45deg, var(--silk) 0 6px, transparent 6px 12px); opacity: .9; border-radius: 2px; }
-  .chan { border: 1.5px solid #fff6ee88; border-radius: 10px; padding: 10px 12px 12px; margin-bottom: 12px; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; }
-  .chan h3 { grid-column: 1 / -1; margin: 0; font-size: 11px; letter-spacing: .18em; display: flex; justify-content: space-between; }
-  .chan h3 .live { font-weight: 400; opacity: .8; letter-spacing: .05em; }
-  .lbl { font-size: 10px; letter-spacing: .14em; opacity: .85; white-space: nowrap; }
-  .sw { display: inline-flex; background: #2a2a2e; border-radius: 5px; padding: 3px; gap: 2px; box-shadow: inset 0 1px 3px #000a; flex-wrap: wrap; }
-  .sw button { border: 0; background: transparent; color: #cfcfd3; font: 600 11px/1 ui-monospace, Consolas, monospace; padding: 6px 7px; border-radius: 3px; cursor: pointer; min-width: 34px; }
-  .sw button[aria-pressed="true"] { background: linear-gradient(#f1f2f4, var(--metal)); color: #222; box-shadow: 0 1px 2px #000a; }
-  .pot { display: flex; align-items: center; gap: 8px; }
-  .pot input { flex: 1; appearance: none; height: 10px; border-radius: 5px; background: #2a2a2e; box-shadow: inset 0 1px 3px #000c; }
-  .pot input::-webkit-slider-thumb { appearance: none; width: 22px; height: 26px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--metal) 0 3px, var(--metal-dark) 3px 4px); box-shadow: 0 2px 3px #000a; cursor: grab; }
-  .pot input::-moz-range-thumb { width: 22px; height: 26px; border-radius: 3px; background: var(--metal); border: 0; cursor: grab; }
-  .pot output { font: 11px ui-monospace, Consolas, monospace; width: 64px; text-align: right; opacity: .9; }
-  .chan.off { opacity: .6; }
-  .brand { text-align: center; font-weight: 800; letter-spacing: .25em; font-size: 11px; opacity: .9; }
-  .notes { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--muted); font-size: 12px; }
-  .notes b { color: var(--ink); font-weight: 600; }
-  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  /* ---------- header ---------- */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 20px; }
+  h1 { margin: 0; font: 700 26px/1 var(--silkfont); letter-spacing: .01em; }
+  .seg { display: inline-flex; background: var(--mat-raised); border: 1px solid var(--mat-edge); border-radius: 7px; padding: 2px; }
+  .seg button { border: 0; border-radius: 5px; background: none; color: var(--text-quiet); font: 500 14px var(--ui); padding: 6px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--text); color: #1b2a30; }
+  .prefs { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-left: auto; font-size: 14px; color: var(--text-quiet); }
+  .prefs label { display: inline-flex; gap: 6px; align-items: center; }
+  select, .btn { font: 500 14px var(--ui); color: var(--text); background: var(--mat-raised); border: 1px solid var(--mat-edge); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+  select:hover, .btn:hover { border-color: var(--text-quiet); }
+  input[type="checkbox"] { accent-color: var(--pad); width: 16px; height: 16px; }
+
+  /* ---------- layout ---------- */
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 20px; padding: 4px 20px 20px; }
+  main > * { min-width: 0; }
+  .view { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .side { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding-bottom: 4px; }
+
+  /* the photo, on a middle-grey card */
+  .stage { flex: 1; min-height: 280px; background: var(--card); border-radius: 4px; display: grid; place-items: center; overflow: hidden; position: relative; padding: 14px; box-shadow: 0 1px 0 #ffffff1a inset, 0 6px 18px #0003; }
+  .stage canvas { max-width: 100%; max-height: 100%; display: block; touch-action: none; cursor: pointer; }
+  .badge { position: absolute; top: 10px; left: 10px; background: #2b2c2bcc; color: #eee; padding: 2px 8px; border-radius: 4px; font-size: 13px; }
+  .drop { position: absolute; inset: 0; display: none; place-items: center; background: #3f5a65d9; color: var(--text); font-size: 18px; }
+  .stage.dragging .drop { display: grid; }
+
+  .photos { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; }
+  .photos img, .photos .tile { flex: none; width: 74px; height: 56px; border-radius: 4px; object-fit: cover; cursor: pointer; border: 0; outline: 2px solid transparent; outline-offset: 1px; }
+  .photos .tile { display: grid; place-items: center; background: var(--mat-raised); color: var(--text-quiet); font: 500 13px var(--ui); text-align: center; padding: 4px; }
+  .photos [aria-current="true"] { outline-color: var(--pad); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .readout { margin-left: auto; font-size: 13px; color: var(--text-quiet); }
+  .pyline { display: flex; gap: 8px; align-items: stretch; }
+  .pyline code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font: 12.5px/1 var(--code); color: var(--text-quiet); background: #334c56; border-radius: 6px; padding: 10px; }
+  #hold { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+
+  /* ---------- the board ---------- */
+  .board { position: relative; background: var(--mask); background-image: radial-gradient(120% 90% at 30% 0%, #ffffff12, transparent 60%); border-radius: 10px; padding: 22px 18px 14px; color: var(--silk); box-shadow: 0 0 0 1px var(--mask-deep) inset, 0 10px 26px #0005; }
+  .hole { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--mat); box-shadow: 0 0 0 3.5px var(--pad); }
+  .hole.tl { top: 10px; left: 10px; } .hole.tr { top: 10px; right: 10px; } .hole.bl { bottom: 10px; left: 10px; } .hole.br { bottom: 10px; right: 10px; }
+  .silk { font-family: var(--silkfont); text-transform: uppercase; letter-spacing: .06em; }
+  .board-name { display: flex; justify-content: space-between; align-items: baseline; margin: 0 22px 14px; }
+  .board-name b { font: 700 20px/1 var(--silkfont); letter-spacing: .08em; }
+  .board-name span { font-size: 13px; opacity: .85; }
+
+  .chan { position: relative; border: 1.5px solid #f6f6f170; border-radius: 6px; padding: 10px 12px 12px 34px; margin-bottom: 12px; }
+  .chan::before { content: ""; position: absolute; left: 16px; top: 44px; bottom: 30px; width: 3px; background: var(--trace); border-radius: 2px; }
+  .chan-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px -22px; }
+  .chan-head b { font: 700 16px/1 var(--silkfont); letter-spacing: .08em; }
+  .route { font: 600 15px/1 var(--silkfont); letter-spacing: .05em; }
+  .chan.off .route { opacity: .7; }
+  .row { position: relative; padding: 6px 0; }
+  .row::before { content: ""; position: absolute; left: -23px; top: 9px; width: 11px; height: 11px; border-radius: 50%; background: var(--pad); box-shadow: 0 0 0 2px var(--mask); }
+  .chan.off .row.out-stage::before { background: #d9b9a0; }
+  .row-label { display: block; font: 600 13px/1 var(--silkfont); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 5px; opacity: .92; }
+  @media (min-width: 901px) {
+    .row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: start; column-gap: 8px; padding: 5px 0; }
+    .row-label { margin: 0; padding-top: 5px; }
+    .row::before { top: 10px; }
+  }
+  .photos { scrollbar-width: thin; scrollbar-color: var(--mat-edge) transparent; }
+
+  /* slide switch: a slot with a metal actuator that moves to the chosen position */
+  .slide { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); width: calc(var(--n) * 62px); max-width: 100%; }
+  .slide.sign button { font-size: 20px; padding-top: 24px; }
+  .slide .track { grid-row: 1; grid-column: 1 / -1; height: 22px; background: var(--slot); border-radius: 3px; box-shadow: inset 0 1px 3px #000; position: relative; pointer-events: none; }
+  .slide .nub { position: absolute; top: 3px; bottom: 3px; left: 0; width: calc(100% / var(--n)); padding: 0 5px; transform: translateX(calc(var(--i) * 100%)); transition: transform .15s cubic-bezier(.3, .7, .3, 1); }
+  .slide .nub::before { content: ""; display: block; height: 100%; max-width: 30px; margin: 0 auto; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--metal) 0 3px, var(--metal-dark) 3px 4px); box-shadow: 0 1px 2px #000a; }
+  .slide button { grid-row: 1 / 3; background: none; border: 0; color: var(--silk); cursor: pointer; padding: 28px 0 0; font: 600 14px/1 var(--silkfont); letter-spacing: .06em; opacity: .62; border-radius: 3px; }
+  .slide button[aria-checked="true"] { opacity: 1; }
+  .slide button:hover { opacity: .9; }
+
+  /* slide pot */
+  .pot { display: flex; align-items: center; gap: 10px; }
+  .pot input { flex: 1; min-width: 0; margin: 0; appearance: none; -webkit-appearance: none; height: 22px; border-radius: 3px; background: var(--slot); box-shadow: inset 0 1px 3px #000; cursor: pointer; }
+  .pot input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 30px; border-radius: 2px; background: repeating-linear-gradient(0deg, var(--metal) 0 3px, var(--metal-dark) 3px 4px); box-shadow: 0 2px 3px #000b; }
+  .pot input::-moz-range-thumb { width: 18px; height: 30px; border: 0; border-radius: 2px; background: var(--metal); box-shadow: 0 2px 3px #000b; }
+  .pot output { width: 62px; text-align: right; font: 600 14px/1 var(--silkfont); letter-spacing: .04em; }
+  .ticks { height: 6px; margin: 4px 72px 0 9px; background: repeating-linear-gradient(90deg, var(--silk) 0 1px, transparent 1px calc(10% - .1px)); opacity: .55; }
+
+  /* the Schmitt-trigger filter IC, between pot and polarity */
+  .ic { display: flex; align-items: center; gap: 12px; }
+  .chip { position: relative; width: 34px; height: 20px; background: #1e1e20; border-radius: 2px; margin: 4px 0; }
+  .chip::before, .chip::after { content: ""; position: absolute; left: 4px; right: 4px; height: 4px; background: repeating-linear-gradient(90deg, #c9ccd1 0 4px, transparent 4px 10px); }
+  .chip::before { top: -4px; } .chip::after { bottom: -4px; }
+  .ic span { font: 600 13px/1.1 var(--silkfont); letter-spacing: .06em; opacity: .9; }
+
+  .board-foot { text-align: center; font: 600 12px var(--silkfont); letter-spacing: .1em; text-transform: uppercase; opacity: .75; margin-top: 2px; }
+
+  .help { font-size: 14px; color: var(--text-quiet); max-width: 62ch; }
+  .help p { margin: 0 0 8px; }
+  kbd { font: 500 12px var(--ui); border: 1px solid var(--mat-edge); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
+
+  /* ---------- phone: photo stays pinned while the board scrolls under it ---------- */
+  @media (max-width: 900px) {
+    body { height: auto; }
+    header { padding: 10px 12px; }
+    .prefs { margin-left: 0; }
+    main { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 16px; }
+    .view { display: contents; }
+    .stage { position: sticky; top: 0; z-index: 5; flex: none; min-height: 0; padding: 8px; border-radius: 0 0 4px 4px; margin: 0 -12px; }
+    .stage canvas { max-height: 42vh; }
+    .side { overflow: visible; }
+    .board { padding: 22px 12px 14px; }
+    .chan { padding-right: 10px; }
+    .row.filter-stage { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .slide .nub { transition: none; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>SUPER-MOD <span>PANEL</span></h1>
-  <div class="seg" id="boardSel"></div>
-  <select id="profile" title="Camera ISP profile">
-    <option value="board">profile: board default</option>
-    <option value="fz10">profile: fz10</option>
-    <option value="s5is">profile: s5is</option>
-    <option value="generic">profile: generic</option>
-  </select>
-  <select id="res" title="Long side in pixels">
-    <option>480</option><option selected>640</option><option>1024</option><option>1600</option>
-  </select>
-  <label class="chk"><input type="checkbox" id="noise" checked> sensor noise</label>
-  <div class="spacer"></div>
-  <span id="timing" style="color:var(--muted);font-size:12px"></span>
+  <h1>Super-Mod bench</h1>
+  <div class="seg" id="boardSel" role="group" aria-label="Board"></div>
+  <div class="prefs">
+    <label>Colour profile
+      <select id="profile">
+        <option value="board">Match board</option>
+        <option value="fz10">FZ-10</option>
+        <option value="s5is">S5IS</option>
+        <option value="generic">Generic</option>
+      </select>
+    </label>
+    <label>Size
+      <select id="res">
+        <option value="480">480 px</option><option value="640" selected>640 px</option>
+        <option value="1024">1024 px</option><option value="1600">1600 px</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="noise" checked> Sensor noise</label>
+  </div>
 </header>
 <main>
   <section class="view">
-    <div class="photos" id="photos"></div>
     <div class="stage" id="stage">
-      <canvas id="view"></canvas>
-      <div class="badge" id="badge">bent</div>
-      <div class="drop">Drop a photo</div>
+      <canvas id="view" aria-label="Bent photo. Press and hold to see the original."></canvas>
+      <div class="badge" id="badge">Bent</div>
+      <div class="drop">Drop a photo to load it</div>
     </div>
+    <div class="photos" id="photos"></div>
     <div class="toolbar">
-      <button class="btn" id="hold" title="Hold (or hold Space) to see the clean shot">Hold for clean</button>
-      <button class="btn" id="shake">Randomise</button>
-      <button class="btn" id="reroll">New noise</button>
-      <button class="btn" id="allOff">All OFF</button>
-      <button class="btn" id="save">Save PNG</button>
-      <button class="btn" id="copy">Copy spec</button>
+      <button class="btn" id="hold">Hold for original</button>
+      <button class="btn" id="shake">Random settings</button>
+      <button class="btn" id="reroll">Reshoot</button>
+      <button class="btn" id="allOff">All channels off</button>
+      <button class="btn" id="save">Save image</button>
+      <span class="readout" id="timing"></span>
+    </div>
+    <div class="pyline">
       <code id="spec"></code>
+      <button class="btn" id="copy">Copy Python</button>
     </div>
   </section>
   <aside class="side">
     <div class="board" id="board"></div>
-    <div class="notes">
-      <b>Signal path per channel:</b> ADC line → INPUT → POT → Schmitt pulse-width filter → ± POLARITY → OUTPUT replaces a processor data line (OFF = stock).
-      Pot sets the filter time constant, 0.25–60 pixel periods (log).
-      <br><br><kbd>Space</kbd> hold for clean · <kbd>R</kbd> randomise · drop any photo on the image.
-      <br><br>Copy spec gives the matching string for <code>Camera.shoot()</code> in Python.
+    <div class="help">
+      <p>Each channel taps one line from the sensor's converter, runs it through a pulse filter, and
+        overwrites one data line going into the camera's processor. Slide a pot up to make the filter
+        slower: glitches smear further along each row.</p>
+      <p>Press and hold the photo, or hold <kbd>Space</kbd>, to see the original.
+        <kbd>R</kbd> picks random settings. Reshoot takes the same photo again with new sensor noise.</p>
     </div>
   </aside>
 </main>
@@ -291,16 +365,14 @@ function toPythonSpec(channels) {
 // ---- panel ----
 // Front panels, as documented on noystoise.com (switch positions the hardware allows)
 const BOARDS = {
-  '2X': { name: '2X SUPER-MOD', camera: 'Panasonic FZ-10', profile: 'fz10', channels: [
-    { name: 'CHANNEL 1', inputs: [['D08', 'D08'], ['OPP', 'D09/10*']], opp: { of: 1, pair: ['D09', 'D10'] },
-      hint: '* opposite of ch 2' },
-    { name: 'CHANNEL 2', inputs: [['D09', 'D09'], ['D10', 'D10']] },
+  '2X': { name: '2X Super-Mod', camera: 'FZ-10', profile: 'fz10', channels: [
+    { name: 'Ch 1', inputs: [['D08', 'D08'], ['OPP', 'Opp']], opp: { of: 1, pair: ['D09', 'D10'] } },
+    { name: 'Ch 2', inputs: [['D09', 'D09'], ['D10', 'D10']] },
   ]},
-  '3X': { name: '3X SUPER-MOD', camera: 'Canon S5IS', profile: 's5is', channels: [
-    { name: 'CHANNEL A', inputs: [['D12', 'D12'], ['D11', 'D11']] },
-    { name: 'CHANNEL B', inputs: [['D10', 'D10'], ['D09', 'D09']] },
-    { name: 'CHANNEL C', inputs: [['D08', 'D08'], ['OPP', 'D11/12*']], opp: { of: 0, pair: ['D11', 'D12'] },
-      hint: '* opposite of A' },
+  '3X': { name: '3X Super-Mod', camera: 'S5IS', profile: 's5is', channels: [
+    { name: 'Ch A', inputs: [['D12', 'D12'], ['D11', 'D11']] },
+    { name: 'Ch B', inputs: [['D10', 'D10'], ['D09', 'D09']] },
+    { name: 'Ch C', inputs: [['D08', 'D08'], ['OPP', 'Opp']], opp: { of: 0, pair: ['D11', 'D12'] } },
   ]},
 };
 const OUTPUTS = ['OFF', 'D09', 'D10', 'D11', 'D12'];
@@ -315,6 +387,7 @@ const S = {
   photo: null,
 };
 const $ = (id) => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 
 // ------------------------------------------------------------------ panel UI
 function resolvedChannels() {
@@ -327,45 +400,83 @@ function resolvedChannels() {
   });
 }
 
-function sw(options, value, onPick) {
-  const el = document.createElement('div'); el.className = 'sw';
-  for (const [val, label] of options) {
-    const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', val === value);
-    b.onclick = () => onPick(val); el.appendChild(b);
-  }
-  return el;
+// Slide switch. Returns { node, set(value) } so the actuator can move in place.
+function slide(label, options, get, onPick) {
+  const g = el('div', 'slide', '<div class="track"><span class="nub"></span></div>');
+  g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', label);
+  g.style.setProperty('--n', options.length);
+  const btns = options.map(([v, lab], k) => {
+    const b = el('button'); b.type = 'button'; b.textContent = lab; b.setAttribute('role', 'radio');
+    b.style.gridColumn = k + 1; b.onclick = () => onPick(v); g.appendChild(b); return b;
+  });
+  const set = () => {
+    const i = Math.max(0, options.findIndex(([v]) => v === get()));
+    g.style.setProperty('--i', i);
+    btns.forEach((b, k) => { b.setAttribute('aria-checked', k === i); b.tabIndex = k === i ? 0 : -1; });
+    return i;
+  };
+  g.addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const n = (set() + d + options.length) % options.length;
+    onPick(options[n][0]); btns[n].focus();
+  });
+  set();
+  return { node: g, set };
 }
 
+let ui = [];   // per-channel refresh functions for the current board
 function buildBoard() {
-  const def = BOARDS[S.board], st = S.panels[S.board], res = resolvedChannels();
+  const def = BOARDS[S.board], st = S.panels[S.board];
   const board = $('board'); board.innerHTML = '';
-  board.insertAdjacentHTML('beforeend', `<div class="title">${def.name} · ${def.camera.toUpperCase()}</div><div class="stripes"></div>`);
-  def.channels.forEach((cd, i) => {
-    const c = st[i], r = res[i];
-    const box = document.createElement('div'); box.className = 'chan' + (c.out === 'OFF' ? ' off' : '');
-    box.insertAdjacentHTML('beforeend', `<h3>GLITCH ${cd.name}<span class="live">${r.input} → ${c.out}${cd.hint ? ' · ' + cd.hint : ''}</span></h3>`);
-    const add = (lbl, el) => { box.insertAdjacentHTML('beforeend', `<div class="lbl">${lbl}</div>`); box.appendChild(el); };
-    add('INPUT', sw(cd.inputs, c.input, (v) => { c.input = v; changed(); }));
-    add('POLARITY', sw([['+', '+'], ['-', '−']], c.pol, (v) => { c.pol = v; changed(); }));
-    const pot = document.createElement('div'); pot.className = 'pot';
-    pot.innerHTML = `<input type="range" min="0" max="1" step="0.005" value="${c.pot}" aria-label="${cd.name} pot"><output></output>`;
+  board.insertAdjacentHTML('beforeend', '<span class="hole tl"></span><span class="hole tr"></span><span class="hole bl"></span><span class="hole br"></span>');
+  board.insertAdjacentHTML('beforeend', `<div class="board-name silk"><b>${def.name}</b><span>for ${def.camera}</span></div>`);
+  ui = def.channels.map((cd, i) => {
+    const c = st[i];
+    const box = el('div', 'chan');
+    const route = el('span', 'route');
+    const head = el('div', 'chan-head silk'); head.append(el('b', '', cd.name), route); box.append(head);
+    const row = (label, node, extra = '') => {
+      const r = el('div', 'row ' + extra); r.append(el('span', 'row-label', label), node); box.append(r); return r;
+    };
+    const sIn = slide(`${cd.name} input`, cd.inputs, () => c.input, (v) => { c.input = v; changed(); });
+    row('Input', sIn.node);
+
+    const pot = el('div', '', `<div class="pot"><input type="range" min="0" max="1" step="0.005" aria-label="${cd.name} pot"><output></output></div><div class="ticks"></div>`);
     const inp = pot.querySelector('input'), out = pot.querySelector('output');
-    const show = () => { out.textContent = `τ ${potToTau(c.pot).toFixed(potToTau(c.pot) < 10 ? 2 : 1)}px`; };
-    show();
-    inp.oninput = () => { c.pot = +inp.value; show(); updateSpec(); schedule(); };
-    add('SLIDE POT', pot);
-    add('OUTPUT', sw(OUTPUTS.map((o) => [o, o === 'OFF' ? 'off' : o]), c.out, (v) => { c.out = v; changed(); }));
+    inp.value = c.pot;
+    const showTau = () => { const t = potToTau(c.pot); out.textContent = `τ ${t.toFixed(t < 10 ? 2 : 1)} px`; };
+    inp.oninput = () => { c.pot = +inp.value; showTau(); updateSpec(); schedule(); };
+    row('Pot', pot);
+
+    row('Filter', el('div', 'ic', '<div class="chip" aria-hidden="true"></div><span>74LVC2G14<br>Schmitt trigger</span>'), 'filter-stage');
+    const sPol = slide(`${cd.name} polarity`, [['+', '+'], ['-', '−']], () => c.pol, (v) => { c.pol = v; changed(); });
+    sPol.node.classList.add('sign');
+    row('Polarity', sPol.node);
+    const sOut = slide(`${cd.name} output`, OUTPUTS.map((o) => [o, o === 'OFF' ? 'Off' : o]), () => c.out, (v) => { c.out = v; changed(); });
+    row('Output', sOut.node, 'out-stage');
     board.appendChild(box);
+
+    return () => {
+      const r = resolvedChannels()[i];
+      sIn.set(); sPol.set(); sOut.set(); inp.value = c.pot; showTau();
+      box.classList.toggle('off', c.out === 'OFF');
+      route.textContent = c.out === 'OFF' ? `${r.input}, not connected` : `${r.input} to ${c.out}`;
+    };
   });
-  board.insertAdjacentHTML('beforeend', `<div class="brand">NOYSTOISE-STYLE · SIMULATED</div>`);
+  board.insertAdjacentHTML('beforeend', '<div class="board-foot">Simulated after the Noystoise boards</div>');
   $('boardSel').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.b === S.board));
-  updateSpec();
+  sync();
 }
-function updateSpec() { $('spec').textContent = `Camera(profile="${profileName()}")  ·  "${toPythonSpec(resolvedChannels())}"`; }
-function changed() { buildBoard(); schedule(); }
+function sync() { ui.forEach((f) => f()); updateSpec(); }
+function updateSpec() {
+  $('spec').textContent = `Camera(profile="${profileName()}").shoot(img, ["${toPythonSpec(resolvedChannels())}"])`;
+}
+function changed() { sync(); schedule(); }
 
 for (const k of Object.keys(BOARDS)) {
-  const b = document.createElement('button'); b.textContent = `${k} · ${BOARDS[k].camera}`; b.dataset.b = k;
+  const b = el('button'); b.type = 'button'; b.textContent = `${k} board, ${BOARDS[k].camera}`; b.dataset.b = k;
   b.onclick = () => { S.board = k; buildBoard(); schedule(); };
   $('boardSel').appendChild(b);
 }
@@ -415,8 +526,8 @@ function render() {
   if (portrait) { g.translate(h, 0); g.rotate(Math.PI / 2); }
   g.drawImage(off, 0, 0);
   g.setTransform(1, 0, 0, 1, 0, 0);
-  $('badge').textContent = S.holding ? 'clean' : 'bent';
-  $('timing').textContent = `${w}×${h} · ${(performance.now() - t0).toFixed(0)} ms`;
+  $('badge').textContent = S.holding ? 'Original' : 'Bent';
+  $('timing').textContent = `${v.width} × ${v.height} px in ${(performance.now() - t0).toFixed(0)} ms`;
 }
 
 async function loadPhoto(id, src) {
@@ -442,10 +553,12 @@ function testChart() {
 }
 
 function addTile(id, thumbSrc, label) {
-  let el;
-  if (thumbSrc) { el = document.createElement('img'); el.src = thumbSrc; el.alt = label; el.title = label; }
-  else { el = document.createElement('div'); el.className = 'tile'; el.textContent = label; }
-  el.dataset.id = id; $('photos').appendChild(el); return el;
+  let t;
+  if (thumbSrc) { t = el('img'); t.src = thumbSrc; t.alt = label; t.title = label; }
+  else { t = el('div', 'tile'); t.textContent = label; }
+  t.dataset.id = id; t.tabIndex = 0; t.setAttribute('role', 'button');
+  t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); } });
+  $('photos').appendChild(t); return t;
 }
 
 async function initPhotos() {
@@ -455,7 +568,7 @@ async function initPhotos() {
     names = [...html.matchAll(/href="([^"]+\.(?:jpe?g|png|webp))"/gi)].map((m) => m[1]);
   } catch { /* opened from file:// — fall back to the chart and drag-drop */ }
   const chart = testChart();
-  addTile('chart', null, 'test chart').onclick = () => loadPhoto('chart', chart);
+  addTile('chart', null, 'Test chart').onclick = () => loadPhoto('chart', chart);
   for (const n of names) {
     const url = '/input/' + n;
     addTile(n, url, decodeURIComponent(n)).onclick = () => loadPhoto(n, url);
@@ -465,8 +578,8 @@ async function initPhotos() {
     if (capture) f.capture = 'environment';
     f.onchange = () => f.files[0] && openFile(f.files[0]); f.click();
   };
-  if (matchMedia('(pointer: coarse)').matches) addTile('camera', null, '📷 camera').onclick = () => pickFile(true);
-  addTile('pick', null, '+ open…').onclick = () => pickFile(false);
+  if (matchMedia('(pointer: coarse)').matches) addTile('camera', null, 'Take photo').onclick = () => pickFile(true);
+  addTile('pick', null, 'Open photo').onclick = () => pickFile(false);
   names.length ? loadPhoto(names[0], '/input/' + names[0]) : loadPhoto('chart', chart);
 }
 async function openFile(file) {
@@ -481,10 +594,12 @@ async function openFile(file) {
 
 // ------------------------------------------------------------------ toolbar
 const hold = (on) => { if (S.holding !== on) { S.holding = on; schedule(); } };
-$('hold').onpointerdown = () => hold(true);
-['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => $('hold').addEventListener(e, () => hold(false)));
+for (const t of [$('hold'), $('view')]) {
+  t.addEventListener('pointerdown', () => hold(true));
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => t.addEventListener(e, () => hold(false)));
+}
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if (e.target.closest?.('button, select, [role="button"], input:not([type="range"])')) return;
   if (e.code === 'Space') { e.preventDefault(); hold(true); }
   if (e.key === 'r' || e.key === 'R') $('shake').click();
 });
@@ -492,10 +607,12 @@ addEventListener('keyup', (e) => { if (e.code === 'Space') hold(false); });
 
 $('shake').onclick = () => {
   const def = BOARDS[S.board], rnd = (a) => a[Math.floor(Math.random() * a.length)];
-  S.panels[S.board] = def.channels.map(() => ({ input: null, pot: +(Math.random() * 0.9).toFixed(3),
-    pol: rnd(['+', '-']), out: Math.random() < 0.65 ? rnd(OUTPUTS.slice(1)) : 'OFF' }));
-  S.panels[S.board].forEach((c, i) => { c.input = rnd(def.channels[i].inputs)[0]; });
-  if (S.panels[S.board].every((c) => c.out === 'OFF')) S.panels[S.board][0].out = rnd(OUTPUTS.slice(1));
+  const st = S.panels[S.board];
+  st.forEach((c, i) => {
+    c.input = rnd(def.channels[i].inputs)[0]; c.pot = +(Math.random() * 0.9).toFixed(3);
+    c.pol = rnd(['+', '-']); c.out = Math.random() < 0.65 ? rnd(OUTPUTS.slice(1)) : 'OFF';
+  });
+  if (st.every((c) => c.out === 'OFF')) st[0].out = rnd(OUTPUTS.slice(1));
   changed();
 };
 $('reroll').onclick = () => { S.seed = (Math.random() * 1e9) | 0; schedule(); };
@@ -506,9 +623,9 @@ $('save').onclick = () => {
   a.href = $('view').toDataURL('image/png'); a.click();
 };
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(toPythonSpec(resolvedChannels())); $('copy').textContent = 'Copied';
-  } catch { $('copy').textContent = 'Copy failed'; }
-  setTimeout(() => ($('copy').textContent = 'Copy spec'), 1200);
+  try { await navigator.clipboard.writeText($('spec').textContent); $('copy').textContent = 'Copied';
+  } catch { $('copy').textContent = 'Clipboard blocked'; }
+  setTimeout(() => ($('copy').textContent = 'Copy Python'), 1400);
 };
 $('profile').onchange = (e) => { S.profile = e.target.value; updateSpec(); schedule(); };
 $('res').onchange = (e) => { S.res = +e.target.value; schedule(); };
@@ -523,7 +640,7 @@ stage.addEventListener('drop', (e) => {
 });
 
 // for automated checks: render a spec on the current photo with given options
-window.__supermod = { S, render, resolvedChannels, cache };
+window.__supermod = { S, render, resolvedChannels, cache, sync };
 
 buildBoard();
 initPhotos();
