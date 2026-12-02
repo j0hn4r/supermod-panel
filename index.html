@@ -59,6 +59,10 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:')
   .badge { position: absolute; top: 10px; left: 10px; background: #2b2c2bcc; color: #eee; padding: 2px 8px; border-radius: 4px; font-size: 13px; }
   .drop { position: absolute; inset: 0; display: none; place-items: center; background: #3f5a65d9; color: var(--text); font-size: 18px; }
   .stage.dragging .drop { display: grid; }
+  .msg { position: absolute; left: 12px; right: 12px; bottom: 12px; background: #2b2c2bf0; color: #f1f1f1; padding: 9px 12px; border-radius: 4px; font-size: 14px; }
+  .msg[hidden] { display: none; }
+  .btn.primary { background: var(--text); color: #1b2a30; border-color: var(--text); font-weight: 600; }
+  .btn[hidden] { display: none; }
 
   .photos, .toolbar, .pyline { flex: none; }
   .photos { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; }
@@ -162,9 +166,12 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:')
       <canvas id="view" aria-label="Bent photo. Press and hold to see the original."></canvas>
       <div class="badge" id="badge">Bent</div>
       <div class="drop">Drop a photo to load it</div>
+      <div class="msg" id="msg" role="status" hidden></div>
+      <video id="cam" playsinline muted hidden></video>
     </div>
     <div class="photos" id="photos"></div>
     <div class="toolbar">
+      <button class="btn primary" id="capture" hidden>Capture</button>
       <button class="btn" id="hold">Hold for original</button>
       <button class="btn" id="shake">Random settings</button>
       <button class="btn" id="reroll">Reshoot</button>
@@ -182,6 +189,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:')
     <div class="help">
       <p>Press and hold the photo, or hold <kbd>Space</kbd>, to see the original.
         <kbd>R</kbd> picks random settings. Reshoot takes the same photo again with new sensor noise.</p>
+      <p>Live camera bends your webcam feed as you change settings. Capture, or <kbd>C</kbd>, keeps the
+        current frame as a photo you can save.</p>
     </div>
   </aside>
 </main>
@@ -493,8 +502,9 @@ const profileName = () => (S.profile === 'board' ? BOARDS[S.board].profile : S.p
 const cache = { key: null, src: null, rawKey: null, raw: null, clean: null };
 
 function prepare(img) {
-  const portrait = img.height > img.width;
-  const long = portrait ? img.height : img.width, short = portrait ? img.width : img.height;
+  const iw = img.videoWidth || img.width, ih = img.videoHeight || img.height;   // <video> or image
+  const portrait = ih > iw;
+  const long = portrait ? ih : iw, short = portrait ? iw : ih;
   const W0 = S.res, H0 = Math.round(short * S.res / long);
   const W = W0 - (W0 % 16), H = H0 - (H0 % 16);
   const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
@@ -510,14 +520,18 @@ function schedule() { if (!pending) { pending = true; requestAnimationFrame(rend
 function render() {
   pending = false;
   if (!S.photo) return;
+  const live = S.photo.live;
+  if (live && !(S.photo.img.videoWidth > 0)) { schedule(); return; }   // camera still warming up
   const t0 = performance.now();
-  const key = `${S.photo.id}|${S.res}`;
+  // a live feed is a new photo every frame, with fresh sensor noise each time
+  const key = live ? `live|${++liveFrame}` : `${S.photo.id}|${S.res}`;
   if (cache.key !== key) { cache.key = key; cache.src = prepare(S.photo.img); cache.rawKey = null; }
   const { rgba, w, h, portrait } = cache.src;
   const prof = PROFILES[profileName()];
-  const rawKey = `${key}|${profileName()}|${S.seed}|${S.noise}`;
+  const seed = live ? S.seed + liveFrame : S.seed;
+  const rawKey = `${key}|${profileName()}|${seed}|${S.noise}`;
   if (cache.rawKey !== rawKey) {
-    cache.rawKey = rawKey; cache.raw = buildRaw(rgba, w, h, prof, S.seed, S.noise); cache.clean = null;
+    cache.rawKey = rawKey; cache.raw = buildRaw(rgba, w, h, prof, seed, S.noise); cache.clean = null;
   }
   let out;
   if (S.holding) {
@@ -533,16 +547,63 @@ function render() {
   if (portrait) { g.translate(h, 0); g.rotate(Math.PI / 2); }
   g.drawImage(off, 0, 0);
   g.setTransform(1, 0, 0, 1, 0, 0);
-  $('badge').textContent = S.holding ? 'Original' : 'Bent';
-  $('timing').textContent = `${v.width} × ${v.height} px in ${(performance.now() - t0).toFixed(0)} ms`;
+  $('badge').textContent = (S.holding ? 'Original' : 'Bent') + (live ? ', live' : '');
+  if (live) {
+    const now = performance.now(), fps = lastLive ? 1000 / (now - lastLive) : 0;
+    lastLive = now; fpsAvg = fpsAvg ? fpsAvg * 0.85 + fps * 0.15 : fps;
+    $('timing').textContent = `${v.width} × ${v.height} px, live at ${fpsAvg.toFixed(0)} fps`;
+    schedule();   // next frame
+  } else {
+    $('timing').textContent = `${v.width} × ${v.height} px in ${(performance.now() - t0).toFixed(0)} ms`;
+  }
 }
 
 async function loadPhoto(id, src) {
   const img = typeof src === 'string' ? await new Promise((ok, err) => {
     const im = new Image(); im.onload = () => ok(im); im.onerror = err; im.src = src; }) : src;
-  S.photo = { id, img };
+  if (id !== 'live') stopLive();
+  S.photo = { id, img, live: id === 'live' };
+  $('capture').hidden = id !== 'live';
   document.querySelectorAll('#photos [data-id]').forEach((t) => t.setAttribute('aria-current', t.dataset.id === id));
   schedule();
+}
+
+// ------------------------------------------------------------------ live camera
+let stream = null, liveFrame = 0, lastLive = 0, fpsAvg = 0, captures = 0;
+const showMsg = (text) => { $('msg').textContent = text; $('msg').hidden = !text; };
+
+async function startLive() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    showMsg('Live camera needs the page served from localhost or https.'); return;
+  }
+  showMsg('Starting camera…');
+  try {
+    // rear camera on phones; laptops just use their webcam
+    stream ??= await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const v = $('cam'); v.srcObject = stream; await v.play();
+    showMsg(''); lastLive = 0; fpsAvg = 0;
+    loadPhoto('live', v);
+  } catch (e) {
+    stopLive();
+    showMsg({
+      NotAllowedError: 'Camera access is blocked. Allow it from the camera icon in the address bar, then choose Live camera again.',
+      NotFoundError: 'No camera found. Connect a webcam, then choose Live camera again.',
+      NotReadableError: 'The camera is in use by another app. Close that app, then choose Live camera again.',
+    }[e.name] ?? `The camera didn't start (${e.name}).`);
+  }
+}
+function stopLive() {
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; $('cam').srcObject = null; }
+}
+function capture() {
+  if (!S.photo?.live) return;
+  const v = S.photo.img, c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+  const id = `capture:${++captures}`;
+  const t = addTile(id, c.toDataURL('image/jpeg', 0.7), `Capture ${captures}`); t.onclick = () => loadPhoto(id, c);
+  t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  loadPhoto(id, c);   // keeps the current noise, so the still matches the last live frame's look
 }
 
 function testChart() {
@@ -574,19 +635,21 @@ async function initPhotos() {
     const html = await (await fetch('/input/')).text();
     names = [...html.matchAll(/href="([^"]+\.(?:jpe?g|png|webp))"/gi)].map((m) => m[1]);
   } catch { /* opened from file:// — fall back to the chart and drag-drop */ }
+  // sources first, then photos; new captures and opened files are added at the end
+  const pickFile = (capture) => {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+    if (capture) f.capture = 'environment';
+    f.onchange = () => f.files[0] && openFile(f.files[0]); f.click();
+  };
+  if (window.isSecureContext && navigator.mediaDevices?.getUserMedia) addTile('live', null, 'Live camera').onclick = startLive;
+  if (matchMedia('(pointer: coarse)').matches) addTile('camera', null, 'Take photo').onclick = () => pickFile(true);
+  addTile('pick', null, 'Open photo').onclick = () => pickFile(false);
   const chart = testChart();
   addTile('chart', null, 'Test chart').onclick = () => loadPhoto('chart', chart);
   for (const n of names) {
     const url = '/input/' + n;
     addTile(n, url, decodeURIComponent(n)).onclick = () => loadPhoto(n, url);
   }
-  const pickFile = (capture) => {
-    const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
-    if (capture) f.capture = 'environment';
-    f.onchange = () => f.files[0] && openFile(f.files[0]); f.click();
-  };
-  if (matchMedia('(pointer: coarse)').matches) addTile('camera', null, 'Take photo').onclick = () => pickFile(true);
-  addTile('pick', null, 'Open photo').onclick = () => pickFile(false);
   names.length ? loadPhoto(names[0], '/input/' + names[0]) : loadPhoto('chart', chart);
 }
 async function openFile(file) {
@@ -594,7 +657,7 @@ async function openFile(file) {
   const id = 'file:' + file.name + ':' + file.size;
   if (!document.querySelector(`[data-id="${CSS.escape(id)}"]`)) {
     const t = addTile(id, URL.createObjectURL(file), file.name); t.onclick = () => loadPhoto(id, bmp);
-    $('photos').insertBefore(t, document.querySelector('[data-id="camera"], [data-id="pick"]'));
+    t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   loadPhoto(id, bmp);
 }
@@ -609,6 +672,7 @@ addEventListener('keydown', (e) => {
   if (e.target.closest?.('button, select, [role="button"], input:not([type="range"])')) return;
   if (e.code === 'Space') { e.preventDefault(); hold(true); }
   if (e.key === 'r' || e.key === 'R') $('shake').click();
+  if (e.key === 'c' || e.key === 'C') capture();
 });
 addEventListener('keyup', (e) => { if (e.code === 'Space') hold(false); });
 
@@ -623,6 +687,7 @@ $('shake').onclick = () => {
   changed();
 };
 $('reroll').onclick = () => { S.seed = (Math.random() * 1e9) | 0; schedule(); };
+$('capture').onclick = capture;
 $('allOff').onclick = () => { S.panels[S.board].forEach((c) => (c.out = 'OFF')); changed(); };
 $('save').onclick = () => {
   const a = document.createElement('a');
