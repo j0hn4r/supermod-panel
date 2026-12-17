@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Bend prototype B: drawer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { background: #000; }
+  .vf { position: absolute; inset: 0; background: #000; }
+  .vf canvas { object-fit: cover; }
+  .top { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; z-index: 5; }
+  .badge { top: calc(10px + env(safe-area-inset-top)) !important; }
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; transform: translateY(var(--hide, 0px)); transition: transform .25s ease-out; }
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 22px 14px; }
+  .bar .textbtn { background: #0008; }
+  .bar .thumb { border-color: #fff; }
+  .drawer { border-radius: 14px 14px 0 0; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 0 var(--pad), 0 -8px 20px #0008; }
+  .handle { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; border: 0; background: none; padding: 8px 0 4px; cursor: pointer; touch-action: none; color: var(--silk); }
+  .handle i { width: 44px; height: 5px; border-radius: 3px; background: var(--silk); opacity: .7; }
+  .handle span { font-size: 12px; }
+  .row { display: grid; grid-template-columns: 38px auto auto minmax(0, 1fr) auto; align-items: center; gap: 2px; padding: 3px 0 3px 4px; }
+  .row + .row { border-top: 1px dashed #f6f6f155; }
+  .row .name { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; }
+  .rot { margin: 12px 10px 4px 12px; }
+</style>
+</head>
+<body>
+  <div class="vf"><canvas id="view" aria-label="Viewfinder. Press and hold to see the original."></canvas><span class="badge" id="badge">Live</span></div>
+  <div class="top"><div id="boards"></div></div>
+  <div class="dock" id="dock">
+    <div class="bar">
+      <button type="button" class="thumb" id="thumb"></button>
+      <button type="button" class="shutter" id="shutter" aria-label="Take photo"></button>
+      <button type="button" class="textbtn" id="random">Random</button>
+    </div>
+    <section class="drawer pcb" aria-label="Circuit board controls">
+      <button type="button" class="handle" id="handle" aria-expanded="true" aria-label="Show or hide the board"><i></i><span class="silk" id="bname"></span></button>
+      <div id="rows"></div>
+    </section>
+  </div>
+<script type="module">
+  import { channel, boardSwitch, mountBoard, boot } from './parts.js';
+  const $ = (id) => document.getElementById(id);
+  boardSwitch($('boards'));
+  mountBoard((def) => {
+    $('bname').textContent = def.name;
+    const host = $('rows'); host.innerHTML = '';
+    const r = def.channels.map((_, i) => {
+      const c = channel(i, { rotSize: 64 });
+      const row = document.createElement('div'); row.className = 'row';
+      const name = document.createElement('div'); name.className = 'name silk'; name.append(c.led.el, c.name.replace(' ', ''));
+      row.append(name, c.input.el, c.pol.el, c.pot.el, c.out.el);
+      host.appendChild(row);
+      return c;
+    });
+    requestAnimationFrame(place);
+    return r;
+  });
+
+  // drawer: tap the handle or swipe it; closed leaves only the handle showing
+  const dock = $('dock'), handle = $('handle'), drawer = dock.querySelector('.drawer');
+  let open = true;
+  const closedOffset = () => drawer.offsetHeight - handle.offsetHeight - 6;
+  function place() { dock.style.setProperty('--hide', open ? '0px' : closedOffset() + 'px'); handle.setAttribute('aria-expanded', open); }
+  let y0 = null, moved = false;
+  handle.addEventListener('pointerdown', (e) => { y0 = e.clientY; moved = false; handle.setPointerCapture(e.pointerId); });
+  handle.addEventListener('pointermove', (e) => {
+    if (y0 == null) return; const dy = e.clientY - y0;
+    if (Math.abs(dy) > 24) { moved = true; open = dy < 0; place(); }
+  });
+  handle.addEventListener('pointerup', () => { y0 = null; });
+  handle.addEventListener('click', () => { if (moved) { moved = false; return; } open = !open; place(); });
+  addEventListener('resize', place);
+  boot({ canvas: $('view'), badge: $('badge'), shutter: $('shutter'), thumb: $('thumb'), random: $('random') });
+</script>
+</body>
+</html>

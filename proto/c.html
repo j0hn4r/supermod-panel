@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b2d30">
+<title>Bend prototype C: camera body</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { background: #17181a; display: grid; place-items: stretch; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .case { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100%;
+    background: linear-gradient(180deg, #34373b, var(--case) 30%, #232528); color: var(--silk);
+    background-image: repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 3px), linear-gradient(180deg, #34373b, var(--case) 30%, #232528); }
+  .strip { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px 0; }
+  .strip .textbtn { background: #ffffff14; }
+  .plate { grid-column: 1 / -1; display: flex; justify-content: space-around; padding: 6px 4px 8px; }
+  .grp { display: flex; flex-direction: column; align-items: center; }
+  .grp .head { display: flex; align-items: center; gap: 5px; font-size: 12px; margin-bottom: -2px; }
+  .grp .togs { display: flex; }
+  .vf { margin: 0 0 0 10px; border-radius: 6px; box-shadow: 0 0 0 3px #111, 0 0 0 5px #4a4d52; }
+  .rail { display: flex; gap: 0; padding: 0 4px 0 8px; }
+  .rail .potwrap { display: flex; flex-direction: column; align-items: center; font-size: 11px; }
+  .rail .pot { flex: 1; padding: 10px 8px; }
+  .rail .pot .pot-cap { width: 30px; }
+  .bottom { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 4px 10px 10px; }
+  .rots { display: flex; }
+  .rots .rot { margin: 14px 14px 6px; }
+  .rots .grp:first-child .rot { margin-left: 18px; }
+  .screw { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #9a9ea3, #4a4d52);
+    box-shadow: inset 0 0 0 1px #0006; }
+  .screw::after { content: ""; position: absolute; left: 2px; right: 2px; top: 4px; height: 2px; background: #2228; transform: rotate(35deg); }
+</style>
+</head>
+<body>
+  <main class="case" style="position:relative">
+    <span class="screw" style="left:5px;top:5px"></span><span class="screw" style="right:5px;top:5px"></span>
+    <div class="strip"><div id="boards"></div><span class="silk" id="bname" style="font-size:13px"></span><button type="button" class="textbtn" id="random">Random</button></div>
+    <div class="plate" id="plate" aria-label="Toggle switches"></div>
+    <div class="vf"><canvas id="view" aria-label="Viewfinder. Press and hold to see the original."></canvas><span class="badge" id="badge">Live</span></div>
+    <div class="rail" id="rail" aria-label="Smear sliders"></div>
+    <div class="bottom">
+      <div class="rots" id="rots" aria-label="Output selectors"></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+        <button type="button" class="shutter" id="shutter" aria-label="Take photo" style="width:64px;height:64px"></button>
+        <button type="button" class="thumb" id="thumb" style="width:40px;height:40px"></button>
+      </div>
+    </div>
+  </main>
+<script type="module">
+  import { channel, boardSwitch, mountBoard, boot } from './parts.js';
+  const $ = (id) => document.getElementById(id);
+  const div = (cls, ...kids) => { const d = document.createElement('div'); d.className = cls; d.append(...kids); return d; };
+  boardSwitch($('boards'));
+  mountBoard((def) => {
+    $('bname').textContent = def.name;
+    ['plate', 'rail', 'rots'].forEach((id) => ($(id).innerHTML = ''));
+    return def.channels.map((_, i) => {
+      const c = channel(i, { potVertical: true, rotSize: 56 });
+      const short = c.name.replace('CH ', '');
+      $('plate').append(div('grp', div('head silk', c.led.el, c.name), div('togs', c.input.el, c.pol.el)));
+      $('rail').append(div('potwrap silk', c.pot.el, short));
+      const r = div('grp', c.out.el); r.title = c.name; $('rots').append(r);
+      return c;
+    });
+  });
+  boot({ canvas: $('view'), badge: $('badge'), shutter: $('shutter'), thumb: $('thumb'), random: $('random') });
+</script>
+</body>
+</html>

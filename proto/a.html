@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3f5a65">
+<title>Bend prototype A: camera back</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+  body { display: flex; flex-direction: column; }
+  .vf { flex: 1 1 auto; min-height: 180px; }
+  .bar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; gap: 12px; }
+  .back { flex: none; margin: 0 8px calc(8px + env(safe-area-inset-bottom)); border-radius: 10px; padding: 6px 6px 4px;
+    box-shadow: 0 0 0 2px var(--pad) inset, 0 6px 14px #0006; }
+  .back .title { display: flex; justify-content: space-between; padding: 2px 8px 0; font-size: 12px; opacity: .85; }
+  .chans { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .col { display: flex; flex-direction: column; align-items: center; padding: 2px 0 0; }
+  .col + .col { border-left: 1px dashed #f6f6f155; }
+  .col .head { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+  .col .togs { display: flex; gap: 4px; }
+  .col .pot { width: 100%; }
+  .rot { margin: 12px 8px 6px; }
+</style>
+</head>
+<body>
+  <div class="vf"><canvas id="view" aria-label="Viewfinder. Press and hold to see the original."></canvas><span class="badge" id="badge">Live</span></div>
+  <div class="bar">
+    <button type="button" class="thumb" id="thumb"></button>
+    <button type="button" class="shutter" id="shutter" aria-label="Take photo"></button>
+    <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+      <div id="boards"></div>
+      <button type="button" class="textbtn" id="random">Random</button>
+    </div>
+  </div>
+  <section class="back pcb" aria-label="Circuit board controls">
+    <div class="title silk"><span id="bname"></span><span>noystoise</span></div>
+    <div class="chans" id="chans"></div>
+  </section>
+<script type="module">
+  import { channel, boardSwitch, mountBoard, boot } from './parts.js';
+  const $ = (id) => document.getElementById(id);
+  boardSwitch($('boards'));
+  mountBoard((def) => {
+    $('bname').textContent = def.name;
+    const host = $('chans'); host.innerHTML = '';
+    const small = def.channels.length > 2;
+    return def.channels.map((_, i) => {
+      const c = channel(i, { rotSize: small ? 72 : 84 });
+      const col = document.createElement('div'); col.className = 'col';
+      const head = document.createElement('div'); head.className = 'head silk'; head.append(c.led.el, c.name);
+      const togs = document.createElement('div'); togs.className = 'togs'; togs.append(c.input.el, c.pol.el);
+      col.append(head, c.out.el, togs, c.pot.el);
+      host.appendChild(col);
+      return c;
+    });
+  });
+  boot({ canvas: $('view'), badge: $('badge'), shutter: $('shutter'), thumb: $('thumb'), random: $('random') });
+</script>
+</body>
+</html>

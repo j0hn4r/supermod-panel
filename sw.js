@@ -12,6 +12,9 @@ const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   // the page itself: network first so a new deploy shows on the next reload; cache when offline
+  const url = new URL(e.request.url), scope = new URL(self.registration.scope);
+  const isPanel = url.origin === scope.origin && (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html');
+  if (e.request.mode === 'navigate' && !isPanel) return;   // other pages (proto/) go straight to the network
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('index.html', copy)); }
